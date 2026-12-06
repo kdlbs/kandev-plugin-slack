@@ -88,51 +88,54 @@ webhooks:
 
 config_schema:
   type: object
+  x-kandev-settings:
+    order: [app_token, bot_token, utility_agent, start_agent, session_token, session_cookie, command_prefix, channels, poll_interval_seconds]
+    advanced: [session_token, session_cookie, command_prefix, channels, poll_interval_seconds]
   properties:
     app_token:
       type: string
       secret: true
       title: "App-level token"
-      description: "xapp- token from Basic Information > App-Level Tokens, with the connections:write scope. Opens the Socket Mode connection so Slack can push events without Kandev needing a public URL."
+      description: "xapp- token from Basic Information > App-Level Tokens. Requires the connections:write scope for Socket Mode."
     bot_token:
       type: string
       secret: true
       title: "Bot token"
-      description: "xoxb- Bot User OAuth Token from OAuth & Permissions. Used for triage replies and task notifications. Direct messages require the chat:write and im:write bot scopes. After adding a scope, reinstall the Slack app into your workspace to grant it."
+      description: "xoxb- Bot User OAuth Token from OAuth & Permissions. Task notifications require the chat:write and im:write bot scopes. Reinstall the Slack app after adding scopes."
     utility_agent:
       type: string
       format: utility-agent
       title: "Triage agent"
-      description: "The utility agent that reads the Slack thread and decides which workspace, workflow and column the task belongs in."
+      description: "The utility agent that reads the Slack thread and selects a workspace, workflow and column."
     start_agent:
       type: boolean
       default: false
       title: "Start agent on the new task"
-      description: "Launch an agent on the task as soon as triage creates it, instead of leaving it queued on the board."
+      description: "Launch an agent as soon as triage creates the task."
     session_token:
       type: string
       secret: true
       title: "Fallback: browser session token"
-      description: "The xoxc- token from a logged-in Slack tab, for workspaces that forbid app installs. This unofficial fallback polls for inbound triage only. It does not support task notifications. Leave empty when using a Slack app."
+      description: "xoxc- token from a signed-in Slack tab. This unofficial fallback polls for task triage only. Use it when your workspace forbids app installs."
     session_cookie:
       type: string
       secret: true
       title: "Fallback: browser d cookie"
-      description: "The `d` cookie from the same Slack tab as the session token. Required only for the fallback."
+      description: "The d cookie from the same Slack tab as the session token. Sign-out or cookie rotation stops polling."
     command_prefix:
       type: string
       default: "!kandev"
       title: "Fallback: command prefix"
-      description: "Fallback only. Messages starting with this marker are triaged. A Slack app is addressed with @Kandev or /kandev instead, so this is ignored."
+      description: "Triage messages that start with this prefix."
     channels:
       type: string
       title: "Fallback: channels"
-      description: "Fallback only. Comma-separated channel IDs to narrow the search. A Slack app receives events for every channel it is invited to."
+      description: "Comma-separated channel IDs to narrow the search."
     poll_interval_seconds:
       type: integer
       default: 30
       title: "Fallback: poll interval (seconds)"
-      description: "Fallback only, between 5 and 600. A Slack app is event-driven and never polls."
+      description: "Time between scans, from 5 to 600 seconds."
   required: ["utility_agent"]
 
 ui:
