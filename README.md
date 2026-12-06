@@ -46,7 +46,7 @@ Socket Mode also needs an app-level token with `connections:write`.
 1. Download `kandev-plugin-slack-<version>.tar.gz` from a GitHub Release.
 2. Open **Settings > Plugins** in Kandev.
 3. Install the package archive.
-4. Open Slack settings and select a triage agent.
+4. Open Slack settings.
 
 The package includes the five platform binaries, plugin manifest, Slack app manifest, UI bundle, icon, README, and documentation.
 
@@ -59,17 +59,17 @@ The package includes the five platform binaries, plugin manifest, Slack app mani
 5. Generate a token with `connections:write`. This token starts with `xapp-`.
 6. Install the app to your workspace.
 7. Copy the **Bot User OAuth Token** from **OAuth & Permissions**. This token starts with `xoxb-`.
-8. Enter both tokens in **Settings > Plugins > Slack**.
-9. Select a triage agent and save the settings.
+8. In **Settings > Plugins > Slack**, enter the **App-level token** and **Bot token**.
+9. Select a **Triage agent**. Save the settings.
 10. Invite the bot to each channel that it must read with `/invite @Kandev`.
 
-Slack applies scope changes after you reinstall the app. The two tokens have different uses. The settings page reports which token needs attention.
+Slack applies scope changes after you reinstall the app. The settings page reports which token needs attention.
 
 ![Slack plugin settings](docs/settings.png)
 
 ![Slack token validation](docs/validation.png)
 
-The **Listening** status means that the Socket Mode connection is open. The plugin tests saved credentials with Slack `auth.test`. It does not send a test message.
+**Listening** confirms that the Socket Mode connection is open. Select **Test authentication** to check the saved bot token with Slack `auth.test`.
 
 ## Trigger task triage
 
@@ -86,11 +86,16 @@ The plugin acknowledges each Socket Mode event before triage and deduplicates re
 
 ## Browser-session fallback
 
-Use this mode only when your workspace forbids custom Slack apps. Enter a browser session token that starts with `xoxc-` and the `d` cookie from the same logged-in Slack tab.
+Use this mode only when your workspace forbids custom Slack apps.
+
+1. In **Settings > Plugins > Slack**, clear any saved values in **App-level token** and **Bot token**.
+2. Open **Advanced**. On older Kandev versions, the fields appear directly in Installation settings.
+3. Enter the `xoxc-` token and the `d` cookie from the same signed-in Slack tab.
+4. Select a **Triage agent**. Save the settings.
+
+Select **Test authentication** to check the saved browser credentials. Select **Scan now** to poll immediately.
 
 This mode is unofficial and is not supported by Slack. It polls `search.messages` for your messages that start with the configured command prefix, which defaults to `!kandev`. It does not receive events or send task notifications. Sign-out or cookie rotation stops polling.
-
-If you fill both paths, the plugin always uses the Slack app. Clear the app tokens before you select the browser fallback.
 
 ## Task notifications
 

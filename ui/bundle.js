@@ -1,23 +1,7 @@
-// kandev-plugin-slack UI bundle (no-build ES module, see PLUGIN-API.md).
-//
-// Renders one card in the "plugin-settings" slot — inline on
-// Settings > Plugins > Slack, directly above the schema-driven credential
-// form. Credentials themselves are edited in that form; this card exists to
-// answer the questions the form cannot: are the pasted credentials actually
-// valid, which auth mode did they select, and is anything being triaged.
-//
-// Data flows: card -> host.api.fetch("webhooks/status") -> kandev relays over
-// gRPC HandleWebhook -> plugin backend -> JSON back. The slot is owner-scoped,
-// so this never renders on another plugin's settings page.
+// Shows Slack connection status and diagnostics above the host's settings form.
 
 const PLUGIN_ID = "kandev-plugin-slack";
-
-// Slack context the operator needs while filling in the form above this card.
-const MODE_HELP = {
-  app: "Events arrive over Slack's Socket Mode WebSocket — nothing is polled, and no public URL is needed. Invite the bot to a channel, then mention @Kandev or run /kandev.",
-  session:
-    "Fallback for workspaces that forbid app installs. It uses your browser session, which Slack does not support: it stops working when you sign out, the d cookie rotates regularly, and it polls instead of receiving events.",
-};
+const UNCONFIGURED_HINT = "Add your Slack app tokens and pick a triage agent in Settings > Plugins.";
 
 function makeStatusCard(host) {
   const { React, jsx: h, ui } = host;
@@ -50,13 +34,14 @@ function makeStatusCard(host) {
     return { ...state, reload };
   }
 
-  function ConnectionBadge({ data }) {
-    if (!data || !data.configured) {
-      return h(Badge, { variant: "outline" }, "Not configured");
+  function ConnectionBadge({ data, loading, error, hasCredentials }) {
+    if (loading) return h(Skeleton, { style: { height: "1rem", width: "5rem" } });
+    if (error) return h(Badge, { variant: "destructive" }, "Status unavailable");
+    if (!hasCredentials) {
+      return h(Badge, { variant: "outline" }, "Setup needed");
     }
     if (data.ok) {
-      // In Socket Mode "connected" means the WebSocket is actually open, so
-      // say so rather than implying only that a credential validated.
+      // Socket Mode reports a healthy connection after the WebSocket opens.
       return h(Badge, { variant: "default" }, data.realtime ? "Listening" : "Connected");
     }
     return h(Badge, { variant: "destructive" }, "Not connected");
@@ -66,13 +51,14 @@ function makeStatusCard(host) {
     if (!data || !data.ok) return null;
     const parts = [data.teamName, data.userName ? "@" + data.userName : null].filter(Boolean);
     if (parts.length === 0) return null;
-    return h("span", { style: { color: "var(--muted-foreground)" } }, parts.join(" · "));
+    return h(
+      "span",
+      { style: { color: "var(--muted-foreground)", minWidth: 0, overflowWrap: "anywhere" } },
+      parts.join(" · "),
+    );
   }
 
-  // MetaRow renders the settings the operator cannot see in the form above
-  // (defaults that were never typed, and the derived auth mode).
   function MetaRow({ data }) {
-    if (!data || !data.configured) return null;
     const bits = [];
     if (data.modeLabel) bits.push(data.modeLabel);
     if (data.realtime) {
@@ -93,46 +79,19 @@ function makeStatusCard(host) {
     );
   }
 
-  function ScopeHint({ data }) {
-    const help = data && data.mode ? MODE_HELP[data.mode] : null;
-    if (!help) return null;
-    return h("div", { style: { fontSize: "0.8125rem", color: "var(--muted-foreground)" } }, help);
-  }
-
-  // Existing installations need this guidance even when Socket Mode is healthy.
-  function NotificationHint() {
+  function SetupGuideLink() {
     return h(
-      "div",
-      { style: { display: "flex", flexDirection: "column", gap: "0.375rem", fontSize: "0.8125rem" } },
-      h("div", { style: { fontWeight: 500 } }, "Task notifications"),
-      h(
-        "div",
-        { style: { color: "var(--muted-foreground)" } },
-        "Task agents can send direct messages through your existing bot token. Browser-session fallback does not support task notifications.",
-      ),
-      h(
-        "div",
-        { style: { color: "var(--muted-foreground)" } },
-        "In the Slack app, open OAuth & Permissions and add the bot scopes chat:write and im:write. After adding a scope, reinstall the Slack app into your workspace to grant it.",
-      ),
-    );
-  }
-
-  // Setup is the one thing the schema-driven form cannot explain: where the
-  // two tokens come from. Shown only until the app path is working.
-  function SetupHint({ data }) {
-    if (data && data.realtime && data.ok) return null;
-    if (data && data.mode === "session") return null;
-    return h(
-      "div",
-      { style: { fontSize: "0.8125rem", color: "var(--muted-foreground)" } },
-      "Create the Slack app from ",
+      Button,
+      { asChild: true, variant: "link", style: { alignSelf: "flex-start", paddingInline: 0, textDecoration: "underline" } },
       h(
         "a",
-        { href: "https://api.slack.com/apps", target: "_blank", rel: "noreferrer noopener" },
-        "api.slack.com/apps",
+        {
+          href: "https://github.com/kdlbs/kandev-plugin-slack#create-and-configure-a-slack-app",
+          target: "_blank",
+          rel: "noreferrer noopener",
+        },
+        "Slack setup guide",
       ),
-      " → Create New App → From a manifest, paste the plugin's slack-app-manifest.yaml, then copy the app-level token (Basic Information) and the bot token (OAuth & Permissions) into the fields below.",
     );
   }
 
@@ -171,7 +130,7 @@ function makeStatusCard(host) {
     const failed = Boolean(entry.error);
     return h(
       "li",
-      { style: { display: "flex", gap: "0.5rem", alignItems: "baseline", fontSize: "0.8125rem" } },
+      { style: { display: "flex", gap: "0.5rem", alignItems: "center", fontSize: "0.8125rem" } },
       h(
         "span",
         { style: { color: "var(--muted-foreground)", whiteSpace: "nowrap" } },
@@ -184,22 +143,16 @@ function makeStatusCard(host) {
       ),
       entry.permalink
         ? h(
-            "a",
-            {
-              href: entry.permalink,
-              target: "_blank",
-              rel: "noreferrer noopener",
-              style: { color: "var(--muted-foreground)", whiteSpace: "nowrap" },
-            },
-            "Slack",
+            Button,
+            { asChild: true, variant: "link", style: { color: "var(--muted-foreground)" } },
+            h("a", { href: entry.permalink, target: "_blank", rel: "noreferrer noopener" }, "Slack"),
           )
         : null,
     );
   }
 
-  // Actions owns the two relay buttons. `busy` is a single string rather than
-  // one flag per button so a second click cannot fire while either is running.
-  function Actions({ reload, realtime }) {
+  function ConnectionHeader({ data, loading, error, hasCredentials, reload }) {
+    const { isMobile } = host.useResponsiveBreakpoint();
     const [busy, setBusy] = React.useState(null);
     const [result, setResult] = React.useState(null);
 
@@ -214,7 +167,7 @@ function makeStatusCard(host) {
             if (key === "test") {
               setResult(
                 body.ok
-                  ? { ok: true, text: "Authenticated as " + describeIdentity(body) + ". This test does not check DM delivery." }
+                  ? { ok: true, text: "Authenticated as " + describeIdentity(body) + "." }
                   : { ok: false, text: body.error || `HTTP ${res.status}` },
               );
             } else {
@@ -231,33 +184,53 @@ function makeStatusCard(host) {
     );
 
     return h(
-      "div",
-      { style: { display: "flex", flexDirection: "column", gap: "0.5rem" } },
+      CardHeader,
+      { style: { gap: "0.5rem" } },
       h(
         "div",
-        { style: { display: "flex", gap: "0.5rem", flexWrap: "wrap" } },
+        {
+          style: {
+            display: "flex",
+            flexDirection: isMobile ? "column" : "row",
+            flexWrap: "wrap",
+            alignItems: isMobile ? "flex-start" : "center",
+            justifyContent: "space-between",
+            gap: "0.5rem",
+          },
+        },
         h(
-          Button,
-          { variant: "outline", size: "sm", disabled: busy !== null, onClick: () => run("test") },
-          busy === "test" ? "Testing…" : "Test authentication",
+          "div",
+          { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem" } },
+          h(CardTitle, { role: "heading", "aria-level": 2 }, "Slack connection"),
+          h(ConnectionBadge, { data, loading, error, hasCredentials }),
+          hasCredentials ? h(Identity, { data }) : null,
         ),
-        realtime
-          ? null
-          : h(
-              Button,
-              { variant: "outline", size: "sm", disabled: busy !== null, onClick: () => run("scan") },
-              busy === "scan" ? "Scanning…" : "Scan now",
-            ),
-      ),
-      h(
-        "div",
-        { style: { fontSize: "0.8125rem", color: "var(--muted-foreground)" } },
-        "Test authentication checks saved credentials only. It does not check DM permissions or send a message.",
+        hasCredentials
+          ? h(
+              "div",
+              { style: { display: "flex", gap: "0.5rem", flexWrap: "wrap" } },
+              h(
+                Button,
+                { type: "button", variant: "outline", disabled: busy !== null, onClick: () => run("test") },
+                busy === "test" ? "Testing…" : "Test authentication",
+              ),
+              data.realtime === false
+                ? h(
+                    Button,
+                    { type: "button", variant: "outline", disabled: busy !== null, onClick: () => run("scan") },
+                    busy === "scan" ? "Scanning…" : "Scan now",
+                  )
+                : null,
+            )
+          : null,
       ),
       result
         ? h(
             "div",
-            { style: { fontSize: "0.8125rem", color: result.ok ? "var(--muted-foreground)" : "var(--destructive)" } },
+            {
+              role: result.ok ? "status" : "alert",
+              style: { fontSize: "0.8125rem", color: result.ok ? "var(--muted-foreground)" : "var(--destructive)" },
+            },
             result.text,
           )
         : null,
@@ -266,37 +239,28 @@ function makeStatusCard(host) {
 
   function StatusCard() {
     const { loading, error, data, reload } = useStatus();
+    // The status relay includes realtime after validating the saved configuration.
+    const hasCredentials = typeof data?.realtime === "boolean";
+    const showGuide = !hasCredentials || (data.realtime && !data.ok);
+    const connectionError = !hasCredentials && data?.error === UNCONFIGURED_HINT ? null : data?.error;
 
     return h(
       Card,
       null,
-      h(
-        CardHeader,
-        null,
-        h(
-          CardTitle,
-          { style: { display: "flex", alignItems: "center", gap: "0.5rem" } },
-          "Slack connection",
-          h(ConnectionBadge, { data }),
-          h(Identity, { data }),
-        ),
-      ),
-      h(
-        CardContent,
-        { style: { display: "flex", flexDirection: "column", gap: "0.75rem" } },
-        loading ? h(Skeleton, { style: { height: "1rem", width: "12rem" } }) : null,
-        error ? h(Alert, { variant: "destructive" }, h(AlertDescription, null, error)) : null,
-        !loading && data && data.error
-          ? h(Alert, { variant: "destructive" }, h(AlertDescription, null, data.error))
-          : null,
-        h(MetaRow, { data }),
-        h(ScopeHint, { data }),
-        h(SetupHint, { data }),
-        h(NotificationHint),
-        h(Timestamps, { data }),
-        h(Actions, { reload, realtime: Boolean(data && data.realtime) }),
-        h(Activity, { data }),
-      ),
+      h(ConnectionHeader, { data, loading, error, hasCredentials, reload }),
+      !loading
+        ? h(
+            CardContent,
+            { style: { display: "flex", flexDirection: "column", gap: "0.5rem" } },
+            showGuide ? h(SetupGuideLink) : null,
+            error || connectionError
+              ? h(Alert, { variant: "destructive" }, h(AlertDescription, null, error || connectionError))
+              : null,
+            hasCredentials ? h(MetaRow, { data }) : null,
+            hasCredentials ? h(Timestamps, { data }) : null,
+            h(Activity, { data }),
+          )
+        : null,
     );
   }
 
