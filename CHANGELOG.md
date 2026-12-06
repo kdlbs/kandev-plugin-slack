@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0] - 2026-12-06
+
+### Changed
+
+- fix(settings): put Slack connection setup first (#11) (b5635ef)
+
+
 ## [0.4.0] - 2026-11-06
 
 ### Changed
